@@ -1,5 +1,5 @@
 
-const servidor = "http://prsu.shop/get.php?username=Daniel123&password=65868713&type=m3u_plus&output=mpegts";
+const servidor = "http://prsu.shop";
 
 let hls = null;
 let requisicao = 0;

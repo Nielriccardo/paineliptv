@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RC IPTV</title> 
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <h1>RC IPTV</h1>
+
+    <div id="login">
+        <input id="usuario" placeholder="Usuário">
+        <input id="senha" type="password" placeholder="Senha">
+        <button onclick="conectar()">Entrar</button>
+        <p id="status"></p>
+    </div>
+
+<div id="conteudo">
+    <nav id="menu">
+        <button id="btnCanais">Canais ao vivo</button>
+        <button id="btnFilmes">Filmes</button>
+        <button id="btnSeries">Séries</button>
+    </nav>
+
+    <video id="player" controls playsinline></video>
+
+    <input type="search" id="pesquisa"
+        placeholder="Pesquisar Conteudo..">
+
+    <div id="canais"></div>
+
+    <button id="carregarMais">Carregar mais</button>    
+</div>
+
+
+
+
+
+
+
+
+
+
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+    <script src="script.js"></script>
+
+</body>
+</html>

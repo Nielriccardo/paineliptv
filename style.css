@@ -1,0 +1,54 @@
+body{
+    background-color: #121212;
+    color: white;
+    font-family: Arial, Helvetica, sans-serif;
+    text-align: center;
+
+}
+input, button{
+    display: block;
+    margin: 15px auto;
+    padding: 15px;
+    width: 80%;
+    max-width: 300px;
+    border-radius: 8px;
+    border: none;
+    box-sizing: border-box;
+}
+button{
+    background: red;
+    color: white;
+    cursor: pointer;
+
+}
+video{
+    width: 90vh;
+    max-width: 800px;
+    background: black;
+}
+#menu button{
+    flex: 1;
+    width: auto;
+    margin: 0;
+    background-color: #292929;
+    color: white;
+    padding: 12px 8px;
+    border-radius: 8px;
+    transition: 0.3s;
+}
+#conteudo{
+    display: none;
+}
+#menu{
+    display: flex;
+}
+#canais button{
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    background: #252525;
+}
+#canais button:hover{
+    background: red;
+    
+}

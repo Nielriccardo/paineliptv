@@ -1,5 +1,5 @@
 
-const servidor = "http://prsu.shop/";
+const servidor = "https://prsu.shop/";
 
 let hls = null;
 let requisicao = 0;

@@ -386,50 +386,62 @@ async function carregarEpisodios(id, usuario, senha) {
 
 // REPRODUZIR CANAIS, FILMES E EPISÓDIOS
 
-function reproduzir(tipo, id, extensao, usuario, senha) {
+
+async function reproduzir(tipo, id, extensao, usuario, senha) {
 
     const player = document.getElementById("player");
 
-    if (!player) {
+    try {
 
-        alert("Player não encontrado no HTML.");
-        return;
+        const resposta = await fetch(
+            backend.replace(/\/+$/, "") + "/play",
+            {
 
-    }
+                method: "POST",
 
-    const base = servidor.replace(/\/+$/, "");
+                headers: {
+                    "Content-Type": "application/json"
+                },
 
-    const url = `${base}/${tipo}/${encodeURIComponent(usuario)}/${encodeURIComponent(senha)}/${id}.${extensao}`;
+                body: JSON.stringify({
 
-    if (hls) {
+                    username: usuario,
+                    password: senha,
+                    tipo: tipo,
+                    id: id,
+                    extensao: extensao
 
-        hls.destroy();
-        hls = null;
+                })
 
-    }
+            }
+        );
 
-    player.pause();
-    player.removeAttribute("src");
-    player.load();
+        const dados = await resposta.json();
 
-    player.onerror = () => {
+        if (!resposta.ok || !dados.url) {
 
-        alert("Não foi possível reproduzir este formato de vídeo.");
+            throw new Error(dados.erro || "Vídeo indisponível");
 
-    };
+        }
 
-    if (extensao.toLowerCase() === "m3u8") {
+        if (hls) {
 
-        if (player.canPlayType("application/vnd.apple.mpegurl")) {
+            hls.destroy();
+            hls = null;
 
-            player.src = url;
-            player.play().catch(console.error);
+        }
 
-        } else if (window.Hls && Hls.isSupported()) {
+        player.pause();
+        player.removeAttribute("src");
+        player.load();
+
+        if (extensao.toLowerCase() === "m3u8"
+            && !player.canPlayType("application/vnd.apple.mpegurl")
+            && window.Hls && Hls.isSupported()) {
 
             hls = new Hls();
 
-            hls.loadSource(url);
+            hls.loadSource(dados.url);
             hls.attachMedia(player);
 
             hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -438,11 +450,11 @@ function reproduzir(tipo, id, extensao, usuario, senha) {
 
             });
 
-            hls.on(Hls.Events.ERROR, (evento, dados) => {
+            hls.on(Hls.Events.ERROR, (evento, erro) => {
 
-                if (dados.fatal) {
+                if (erro.fatal) {
 
-                    alert("Erro na transmissão: " + dados.details);
+                    alert("Erro na transmissão: " + erro.details);
 
                 }
 
@@ -450,19 +462,21 @@ function reproduzir(tipo, id, extensao, usuario, senha) {
 
         } else {
 
-            alert("Player HLS não suportado.");
+            player.src = dados.url;
+
+            player.play().catch(console.error);
 
         }
 
-    } else {
+        player.scrollIntoView({
+            behavior: "smooth"
+        });
 
-        player.src = url;
-        player.play().catch(console.error);
+    } catch (erro) {
+
+        alert(erro.message);
 
     }
 
-    player.scrollIntoView({
-        behavior: "smooth"
-    });
-
 }
+

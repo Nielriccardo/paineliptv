@@ -1,4 +1,3 @@
-const servidor = "http://prsu.shop/";
 const backend = "https://rc-iptv-backend.pessoaldaniel1402.workers.dev/";
 
 let hls = null;
@@ -23,10 +22,10 @@ async function conectar() {
 
             prepararInterface();
 
+            configurarMenu(usuario, senha);
+
             document.getElementById("login").style.display = "none";
             document.getElementById("conteudo").style.display = "block";
-
-            configurarMenu(usuario, senha);
 
         } else {
 
@@ -88,34 +87,63 @@ function prepararInterface() {
 // CONSULTAR SERVIDOR
 
 async function consultarAPI(usuario, senha, acao = "", extras = {}) {
+    const controle = new AbortController();
+    const tempo = setTimeout(() => controle.abort(), acao ? 90000 : 30000);
 
-    const resposta = await fetch(backend, {
+    try {
+        const resposta = await fetch(backend, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                username: usuario,
+                password: senha,
+                action: acao,
+                ...extras
+            }),
+            signal: controle.signal,
+            cache: "no-store"
+        });
 
-        method: "POST",
+        console.info("Backend API:", acao || "login", "HTTP", resposta.status);
 
-        headers: {
-            "Content-Type": "application/json"
-        },
+        if (!resposta.ok) {
+            const mensagens = {
+                400: "Requisição rejeitada pelo backend.",
+                401: "Credenciais recusadas.",
+                403: "Acesso negado. Confira SITE no Cloudflare.",
+                404: "Endereço do Worker não encontrado.",
+                429: "Limite de requisições atingido.",
+                500: "Erro interno no Worker.",
+                502: "O Worker não conseguiu concluir a consulta ao servidor IPTV.",
+                503: "Serviço temporariamente indisponível.",
+                504: "Tempo de resposta excedido."
+            };
+            let detalhe = "";
+            try {
+                const falha = await resposta.json();
+                if (typeof falha.erro === "string") detalhe = falha.erro.slice(0, 300);
+            } catch {}
+            throw new Error("HTTP " + resposta.status + " — " + (detalhe || mensagens[resposta.status] || "Falha no backend."));
+        }
 
-        body: JSON.stringify({
+        try {
+            return await resposta.json();
+        } catch (erro) {
+            if (erro.name === "AbortError") throw erro;
+            throw new Error("HTTP " + resposta.status + " — O backend retornou dados que não são JSON.");
+        }
 
-            username: usuario,
-            password: senha,
-            action: acao,
-            ...extras
-
-        })
-
-    });
-
-    if (!resposta.ok) {
-
-        throw new Error("Erro na conexão com o backend");
-
+    } catch (erro) {
+        if (erro.name === "AbortError") {
+            throw new Error("Tempo de conexão excedido.");
+        }
+        if (erro.name === "TypeError") {
+            throw new Error("Falha de rede ou CORS. Confira a origem do site no Worker.");
+        }
+        throw erro;
+    } finally {
+        clearTimeout(tempo);
     }
-
-    return resposta.json();
-
 }
 
 
@@ -452,7 +480,7 @@ async function reproduzir(tipo, id, extensao, usuario, senha) {
     const tempo = setTimeout(() => controle.abort(), 30000);
 
     try {
-        const ext = String(extensao || "mp4").toLowerCase();
+        const ext = String(extensao || "mp4").toLowerCase().replace(/^\./, "");
 
         const resposta = await fetch(
             backend.replace(/\/+$/, "") + "/play",
@@ -533,6 +561,13 @@ async function reproduzir(tipo, id, extensao, usuario, senha) {
                         const http = erro.response?.code;
                         informar("Erro HLS: " + erro.details + (http ? " (HTTP " + http + ")" : ""));
                         console.error("Erro HLS:", erro.details, "HTTP:", http || "indisponível");
+                        const falha = erro.response?.text || erro.response?.data;
+                        if (typeof falha === "string") {
+                            try {
+                                const detalhe = JSON.parse(falha);
+                                if (typeof detalhe.erro === "string") informar("Erro HLS: " + detalhe.erro);
+                            } catch {}
+                        }
                     }
                 });
 
@@ -558,3 +593,6 @@ async function reproduzir(tipo, id, extensao, usuario, senha) {
         clearTimeout(tempo);
     }
 }
+
+
+

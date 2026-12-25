@@ -1,9 +1,9 @@
-
 const servidor = "http://prsu.shop/";
-const backend = "https://rc-iptv-backend.pessoaldaniel1402.workers.dev/"
+const backend = "https://rc-iptv-backend.pessoaldaniel1402.workers.dev/";
 
 let hls = null;
 let requisicao = 0;
+let requisicaoVideo = 0;
 
 // LOGIN
 
@@ -65,6 +65,12 @@ function prepararInterface() {
 
     }
 
+    const antigo = document.getElementById("carregarcanais");
+    if (antigo) {
+        if (document.getElementById("carregarMais")) antigo.remove();
+        else antigo.id = "carregarMais";
+    }
+
     if (!document.getElementById("carregarMais")) {
 
         const botao = document.createElement("button");
@@ -117,20 +123,15 @@ async function consultarAPI(usuario, senha, acao = "", extras = {}) {
 
 function configurarMenu(usuario, senha) {
 
-    document.getElementById("btnCanais").onclick = () => {
+    (document.getElementById("btnCanais") || document.getElementById("btncanais")).onclick = () => {
         carregarCatalogo("get_live_streams", usuario, senha);
-        console.log("Categoria:", acao);
-
-console.log("Quantidade:", 
-    Array.isArray(dados) ? dados.length : "Resposta inválida"
-);
     };
 
-    document.getElementById("btnFilmes").onclick = () => {
+    (document.getElementById("btnFilmes") || document.getElementById("btnfilmes")).onclick = () => {
         carregarCatalogo("get_vod_streams", usuario, senha);
     };
 
-    document.getElementById("btnSeries").onclick = () => {
+    (document.getElementById("btnSeries") || document.getElementById("btnseries")).onclick = () => {
         carregarCatalogo("get_series", usuario, senha);
     };
 
@@ -158,6 +159,8 @@ async function carregarCatalogo(acao, usuario, senha) {
         const dados = await consultarAPI(usuario, senha, acao);
 
         if (atual !== requisicao) return;
+
+        console.info("Categoria:", acao, "Quantidade:", Array.isArray(dados) ? dados.length : "Resposta inválida");
 
         if (!Array.isArray(dados)) {
             throw new Error("Catálogo inválido.");
@@ -388,107 +391,170 @@ async function carregarEpisodios(id, usuario, senha) {
 
 
 async function reproduzir(tipo, id, extensao, usuario, senha) {
-
     const player = document.getElementById("player");
+
+    if (!(player instanceof HTMLVideoElement)) {
+        alert('Confira o HTML: o vídeo precisa ter id="player".');
+        return;
+    }
+
+    const atual = ++requisicaoVideo;
+    let mensagem = document.getElementById("statusPlayer");
+
+    if (!mensagem) {
+        mensagem = document.createElement("p");
+        mensagem.id = "statusPlayer";
+        mensagem.setAttribute("role", "status");
+        mensagem.style.cssText = "color:#fff; margin:12px auto; padding:8px; text-align:center; overflow-wrap:anywhere;";
+        player.after(mensagem);
+    }
+
+    function informar(texto) {
+        if (atual === requisicaoVideo) mensagem.textContent = texto;
+    }
+
+    function tentarReproduzir() {
+        if (atual !== requisicaoVideo) return;
+        player.play().catch(erro => {
+            if (atual !== requisicaoVideo) return;
+            if (erro.name === "AbortError") return;
+            if (erro.name === "NotAllowedError") {
+                informar("Vídeo carregado. Aperte Play no player.");
+            } else {
+                informar("Falha ao iniciar o vídeo: " + erro.name);
+            }
+        });
+    }
+
     player.hidden = false;
-player.style.display = "block";
+    player.style.display = "block";
+    player.style.margin = "15px auto";
+    player.controls = true;
+    player.playsInline = true;
+    player.scrollIntoView({ behavior: "smooth", block: "center" });
 
-player.scrollIntoView({
-    behavior: "smooth"
-});
+    player.onerror = null;
+    player.onplaying = null;
+    player.onwaiting = null;
 
-console.log("Player iniciado:", tipo, id, extensao);
+    if (hls) {
+        hls.destroy();
+        hls = null;
+    }
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
 
-player.onerror = () => {
-    console.error("Erro no vídeo:", player.error?.code);
-};
+    informar("Solicitando vídeo ao Cloudflare...");
+    console.info("Player:", tipo, "ID:", id, "Formato:", extensao);
+
+    const controle = new AbortController();
+    const tempo = setTimeout(() => controle.abort(), 30000);
 
     try {
+        const ext = String(extensao || "mp4").toLowerCase();
 
         const resposta = await fetch(
             backend.replace(/\/+$/, "") + "/play",
             {
-
                 method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-
                     username: usuario,
                     password: senha,
-                    tipo: tipo,
-                    id: id,
-                    extensao: extensao
-
-                })
-
+                    tipo,
+                    id,
+                    extensao: ext
+                }),
+                signal: controle.signal,
+                cache: "no-store"
             }
         );
 
-        const dados = await resposta.json();
+        if (atual !== requisicaoVideo) return;
+
+        console.info("Backend /play: HTTP", resposta.status);
+
+        let dados;
+        try {
+            dados = await resposta.json();
+        } catch {
+            throw new Error("Backend /play retornou resposta inválida (HTTP " + resposta.status + "). Confira o Deploy.");
+        }
 
         if (!resposta.ok || !dados.url) {
-
-            throw new Error(dados.erro || "Vídeo indisponível");
-
+            throw new Error("Backend /play: HTTP " + resposta.status + " — " + (dados.erro || "Vídeo indisponível."));
         }
 
-        if (hls) {
-
-            hls.destroy();
-            hls = null;
-
+        const urlVideo = new URL(dados.url);
+        if (urlVideo.protocol !== "https:" || urlVideo.origin !== new URL(backend).origin) {
+            throw new Error("O backend não retornou um endereço HTTPS de vídeo válido.");
         }
 
-        player.pause();
-        player.removeAttribute("src");
-        player.load();
+        if (atual !== requisicaoVideo) return;
 
-        if (extensao.toLowerCase() === "m3u8"
-            && !player.canPlayType("application/vnd.apple.mpegurl")
-            && window.Hls && Hls.isSupported()) {
+        informar("Conectando à transmissão...");
 
-            hls = new Hls();
+        player.onplaying = () => informar("Reproduzindo.");
 
-            hls.loadSource(dados.url);
-            hls.attachMedia(player);
+        player.onwaiting = () => informar("Carregando vídeo...");
 
-            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        player.onerror = () => {
+            if (atual !== requisicaoVideo) return;
+            const codigo = player.error?.code;
+            const detalhes = {
+                1: "Reprodução interrompida.",
+                2: "Falha de rede ao carregar a transmissão.",
+                3: "Não foi possível decodificar o vídeo.",
+                4: "Formato incompatível ou vídeo indisponível."
+            };
+            informar("Erro de vídeo " + (codigo || "?") + ": " + (detalhes[codigo] || "Falha de reprodução."));
+            console.error("Erro do player:", codigo);
+        };
 
-                player.play().catch(console.error);
+        if (ext === "m3u8") {
+            if (player.canPlayType("application/vnd.apple.mpegurl")) {
+                player.src = urlVideo.href;
+                tentarReproduzir();
+            } else if (window.Hls && Hls.isSupported()) {
 
-            });
+                const instancia = new Hls();
+                hls = instancia;
 
-            hls.on(Hls.Events.ERROR, (evento, erro) => {
+                instancia.on(Hls.Events.MEDIA_ATTACHED, () => {
+                    if (atual === requisicaoVideo) instancia.loadSource(urlVideo.href);
+                });
 
-                if (erro.fatal) {
+                instancia.on(Hls.Events.MANIFEST_PARSED, tentarReproduzir);
 
-                    alert("Erro na transmissão: " + erro.details);
+                instancia.on(Hls.Events.ERROR, (_, erro) => {
+                    if (atual !== requisicaoVideo) return;
+                    if (erro.fatal) {
+                        const http = erro.response?.code;
+                        informar("Erro HLS: " + erro.details + (http ? " (HTTP " + http + ")" : ""));
+                        console.error("Erro HLS:", erro.details, "HTTP:", http || "indisponível");
+                    }
+                });
 
-                }
+                instancia.attachMedia(player);
 
-            });
+            } else {
+                throw new Error("HLS.js não carregou ou o navegador não oferece suporte a HLS.");
+            }
 
         } else {
-
-            player.src = dados.url;
-
-            player.play().catch(console.error);
-
+            player.src = urlVideo.href;
+            tentarReproduzir();
         }
 
-        player.scrollIntoView({
-            behavior: "smooth"
-        });
-
     } catch (erro) {
-
-        alert(erro.message);
-
+        if (atual !== requisicaoVideo) return;
+        const texto = erro.name === "AbortError"
+            ? "O backend demorou mais de 30 segundos para responder."
+            : erro.message;
+        informar("Não foi possível reproduzir: " + texto);
+        console.error("Falha na reprodução:", erro.name);
+    } finally {
+        clearTimeout(tempo);
     }
-
 }
-

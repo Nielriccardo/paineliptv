@@ -390,6 +390,18 @@ async function carregarEpisodios(id, usuario, senha) {
 async function reproduzir(tipo, id, extensao, usuario, senha) {
 
     const player = document.getElementById("player");
+    player.hidden = false;
+player.style.display = "block";
+
+player.scrollIntoView({
+    behavior: "smooth"
+});
+
+console.log("Player iniciado:", tipo, id, extensao);
+
+player.onerror = () => {
+    console.error("Erro no vídeo:", player.error?.code);
+};
 
     try {
 
